@@ -14,6 +14,7 @@
  * specific language governing permissions and limitations under the License.
  */
 #include "tars2oc.h"
+#include "code_generator_util.h"
 #include "util/tc_md5.h"
 #include "util/tc_file.h"
 #include "util/tc_common.h"
@@ -572,7 +573,7 @@ string Tars2OC::writeInit(const vector<TypeIdPtr>& vMember) const
 			}
 			else if(bPtr->kind() == Builtin::KindString)
 			{
-				string tmp = tars::TC_Common::replace(vMember[j]->def(), "\"", "\\\"");
+				string tmp = tars::generator::escapeStringLiteral(vMember[j]->def(), tars::generator::StringLiteralTarget::ObjectiveC);
 				if(!tmp.empty())
 				{
 					s <<TAB << getPropertyName(vMember[j]->getId()) << " = @\"" << tmp << "\";" << endl;

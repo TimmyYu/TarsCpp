@@ -15,6 +15,7 @@
  */
 
 #include "code_generator.h"
+#include "code_generator_util.h"
 
 string CodeGenerator::toFunctionName(const TypeIdPtr& pPtr, const string& sAction)
 {
@@ -419,11 +420,11 @@ string CodeGenerator::getDefault(const TypeIdPtr & pPtr, const string &sDefault,
             {
                 if (_bStringBinaryEncoding && !_bWeb)
                 {
-                    return IDL_NAMESPACE_STR + "Stream.BinBuffer.from(\"" + TC_Common::replace(sDefault, "\"", "\\\"") +  "\").toNodeBufferUnSafe()";
+                    return IDL_NAMESPACE_STR + "Stream.BinBuffer.from(\"" + tars::generator::escapeStringLiteral(sDefault, tars::generator::StringLiteralTarget::JavaScript) +  "\").toNodeBufferUnSafe()";
                 }
                 else
                 {
-                    return "\"" + TC_Common::replace(sDefault, "\"", "\\\"") +  "\"";
+                    return "\"" + tars::generator::escapeStringLiteral(sDefault, tars::generator::StringLiteralTarget::JavaScript) +  "\"";
                 }
             }
             case Builtin::KindByte    : // [[fallthrough]]

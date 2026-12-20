@@ -15,6 +15,7 @@
  */
 
 #include "tars2cpp.h"
+#include "code_generator_util.h"
 #include "util/tc_md5.h"
 #include "util/tc_file.h"
 #include "util/tc_common.h"
@@ -80,7 +81,7 @@ string Tars2Cpp::writeToXml(const TypeIdPtr &pPtr) const
             BuiltinPtr bPtr = BuiltinPtr::dynamicCast(pPtr->getTypePtr());
 			if (bPtr && bPtr->kind() == Builtin::KindString)
 			{
-				sDefault = "\"" + TC_Common::replace(pPtr->def(), "\"", "\\\"") + "\"";
+				sDefault = "\"" + tars::generator::escapeStringLiteral(pPtr->def(), tars::generator::StringLiteralTarget::Cxx) + "\"";
 			}
 
 			if (mPtr || vPtr)
@@ -262,7 +263,7 @@ string Tars2Cpp::writeToJson(const TypeIdPtr& pPtr) const
             BuiltinPtr bPtr = BuiltinPtr::dynamicCast(pPtr->getTypePtr());
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                sDefault = "\"" + tars::TC_Common::replace(pPtr->def(), "\"", "\\\"") + "\"";
+                sDefault = "\"" + tars::generator::escapeStringLiteral(pPtr->def(), tars::generator::StringLiteralTarget::Cxx) + "\"";
             }
 
             if (mPtr || vPtr)
@@ -357,7 +358,7 @@ string Tars2Cpp::writeTo(const TypeIdPtr& pPtr) const
             BuiltinPtr bPtr = BuiltinPtr::dynamicCast(pPtr->getTypePtr());
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                sDefault = "\"" + tars::TC_Common::replace(pPtr->def(), "\"", "\\\"") + "\"";
+                sDefault = "\"" + tars::generator::escapeStringLiteral(pPtr->def(), tars::generator::StringLiteralTarget::Cxx) + "\"";
             }
 
             if (mPtr || vPtr)
@@ -754,7 +755,7 @@ string Tars2Cpp::generateH(const StructPtr& pPtr, const string& namespaceId) con
             //string值要转义
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                string tmp = tars::TC_Common::replace(member[j]->def(), "\"", "\\\"");
+                string tmp = tars::generator::escapeStringLiteral(member[j]->def(), tars::generator::StringLiteralTarget::Cxx);
                 s << member[j]->getId() << "(\"" << tmp << "\")";
             }
             else
@@ -874,7 +875,7 @@ string Tars2Cpp::generateH(const StructPtr& pPtr, const string& namespaceId) con
             //string值要转义
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                string tmp = tars::TC_Common::replace(member[j]->def(), "\"", "\\\"");
+                string tmp = tars::generator::escapeStringLiteral(member[j]->def(), tars::generator::StringLiteralTarget::Cxx);
                 s << TAB << member[j]->getId() << " = \"" << tmp << "\";" << endl;
             }
             else
@@ -3377,7 +3378,7 @@ string Tars2Cpp::generateH(const ConstPtr& pPtr) const
 
     if (pPtr->getConstGrammarPtr()->t == ConstGrammar::STRING)
     {
-        string tmp = tars::TC_Common::replace(pPtr->getConstGrammarPtr()->v, "\"", "\\\"");
+        string tmp = tars::generator::escapeStringLiteral(pPtr->getConstGrammarPtr()->v, tars::generator::StringLiteralTarget::Cxx);
         s << TAB << "const " << tostr(pPtr->getTypeIdPtr()->getTypePtr()) << " " << pPtr->getTypeIdPtr()->getId() << " = \"" << tmp << "\";" << endl;
     }
     else

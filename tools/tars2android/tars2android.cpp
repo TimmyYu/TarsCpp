@@ -14,6 +14,7 @@
  * specific language governing permissions and limitations under the License.
  */
 #include "tars2android.h"
+#include "code_generator_util.h"
 #include "interface_analysis.h"
 #include "tars_filter.h"
 #include "util/tc_md5.h"
@@ -567,7 +568,7 @@ string Tars2Java::generateJava(const StructPtr& pPtr, const NamespacePtr& nPtr) 
             //string转义
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                sDefalut = tars::TC_Common::replace(member[i]->def(), "\"", "\\\"");
+                sDefalut = tars::generator::escapeStringLiteral(member[i]->def(), tars::generator::StringLiteralTarget::Java);
                 //sDefalut = " = (" + tostr(member[i]->getTypePtr()) + ")\"" + sDefalut + "\"";
                 sDefalut = " = \"" + sDefalut + "\"";
             }
@@ -890,7 +891,7 @@ string Tars2Java::generateJava(const StructPtr& pPtr, const NamespacePtr& nPtr) 
 
                 if (bPtr && bPtr->kind() == Builtin::KindString)
                 {
-                    sDefault = "\"" + tars::TC_Common::replace(member[i]->def(), "\"", "\\\"") + "\"";
+                    sDefault = "\"" + tars::generator::escapeStringLiteral(member[i]->def(), tars::generator::StringLiteralTarget::Java) + "\"";
                 }
 
                 if (mPtr)
@@ -1312,7 +1313,7 @@ void Tars2Java::generateJava(const ConstPtr& pPtr, const NamespacePtr& nPtr) con
     //TODO: String转义 / long 识别 / byte 范围
     if (pPtr->getConstGrammarPtr()->t == ConstGrammar::STRING)
     {
-        string tmp = tars::TC_Common::replace(pPtr->getConstGrammarPtr()->v, "\"", "\\\"");
+        string tmp = tars::generator::escapeStringLiteral(pPtr->getConstGrammarPtr()->v, tars::generator::StringLiteralTarget::Java);
         s << TAB << tostr(pPtr->getTypeIdPtr()->getTypePtr()) << " value = \""
             << tmp << "\";" << endl;
     }

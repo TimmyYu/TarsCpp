@@ -2,10 +2,31 @@
 #include "servant/RemoteLogger.h"
 #include "util/tc_base64.h"
 #include "util/tc_sha.h"
+#include <cstring>
+#include <limits>
 #include <stdint.h>
 
 namespace tars
 {
+
+namespace
+{
+
+// Keep WebSocket messages within the servant protocol's established 100 MiB package boundary.
+const uint64_t MAX_WEBSOCKET_MESSAGE_SIZE = 100ULL * 1024 * 1024;
+char WEBSOCKET_HANDSHAKE_COMPLETE;
+
+bool isHandshakeComplete(TC_NetWorkBuffer &in)
+{
+    return in.getContextData() == &WEBSOCKET_HANDSHAKE_COMPLETE;
+}
+
+void markHandshakeComplete(TC_NetWorkBuffer &in)
+{
+    in.setContextData(&WEBSOCKET_HANDSHAKE_COMPLETE);
+}
+
+}
 
 const int WebSocketProtocol::iValidVersion;
 const unsigned char  WebSocketProtocol::ucPayloadFlag;
@@ -33,12 +54,11 @@ void WebSocketProtocol::setValidator(FuncValidator validator)
     WebSocketProtocol::_funcValidator = validator;
 }
 
-int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, unsigned int &nMinExpectedSize, uint64_t &ullPayloadSize, int &iMasksOffset,
-                                   int &iStartLen, bool &bMultiFrame)
+int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, size_t &nMinExpectedSize, uint64_t &ullPayloadSize, size_t &iMasksOffset,
+                                   size_t &iStartLen, bool &bMultiFrame)
 {
     string sIn;
-    in.getHeader(in.getBufferLength(), sIn);
-    if (sIn.length() == 0)
+    if (!in.getHeader(in.getBufferLength(), sIn) || sIn.empty())
     {
         return WebSocketProtocol::eIncompletePacket;
     }
@@ -54,11 +74,30 @@ int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, unsigned int &nMinE
     if (cFlag == 0x00)
     {
         //采用分帧的兼容逻辑
-        iStartLen = *((int *) &sIn[1]);
+        if (sIn.size() < 5)
+        {
+            return WebSocketProtocol::eIncompletePacket;
+        }
+
+        uint32_t iStoredStartLen = 0;
+        memcpy(&iStoredStartLen, &sIn[1], sizeof(iStoredStartLen));
+        iStartLen = iStoredStartLen;
+        if (iStartLen < 5 || iStartLen > MAX_WEBSOCKET_MESSAGE_SIZE + 5)
+        {
+            return WebSocketProtocol::eUndefinedFailure;
+        }
+        if (sIn.size() <= iStartLen)
+        {
+            return WebSocketProtocol::eIncompletePacket;
+        }
         bMultiFrame = true;
     }
     
     string sTmp = sIn.substr(iStartLen);
+    if (sTmp.size() < 2)
+    {
+        return WebSocketProtocol::eIncompletePacket;
+    }
     
     /**
      * msg_opcode含义：
@@ -115,7 +154,9 @@ int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, unsigned int &nMinE
             return WebSocketProtocol::eIncompletePacket;
         }
         
-        ullPayloadSize = ntohs(*(u_short * )(sTmp.c_str() + 2));
+        uint16_t usPayloadSize = 0;
+        memcpy(&usPayloadSize, sTmp.data() + 2, sizeof(usPayloadSize));
+        ullPayloadSize = ntohs(usPayloadSize);
         iMasksOffset = 4;
     }
     else if (ucBasicSize == 127)
@@ -126,8 +167,9 @@ int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, unsigned int &nMinE
             return WebSocketProtocol::eIncompletePacket;
         }
         
-        //ullPayloadSize = be64toh(*(u_long * )(sTmp.c_str() + 2));
-        ullPayloadSize = tars_ntohll(*(u_long * )(sTmp.c_str() + 2));
+        uint64_t ullNetworkPayloadSize = 0;
+        memcpy(&ullNetworkPayloadSize, sTmp.data() + 2, sizeof(ullNetworkPayloadSize));
+        ullPayloadSize = tars_ntohll(ullNetworkPayloadSize);
         iMasksOffset = 10;
     }
     else
@@ -136,7 +178,15 @@ int WebSocketProtocol::parseDataHeader(TC_NetWorkBuffer &in, unsigned int &nMinE
         
         return WebSocketProtocol::eUndefinedFailure;
     }
-    nMinExpectedSize += ullPayloadSize;
+    const uint64_t ullPreviousPayloadSize = iStartLen >= 5 ? iStartLen - 5 : 0;
+    if (ullPayloadSize > MAX_WEBSOCKET_MESSAGE_SIZE
+        || ullPreviousPayloadSize > MAX_WEBSOCKET_MESSAGE_SIZE
+        || ullPayloadSize > MAX_WEBSOCKET_MESSAGE_SIZE - ullPreviousPayloadSize
+        || ullPayloadSize > std::numeric_limits<size_t>::max() - nMinExpectedSize)
+    {
+        return WebSocketProtocol::eUndefinedFailure;
+    }
+    nMinExpectedSize += static_cast<size_t>(ullPayloadSize);
     
     TLOGTARS(" fin: " << (unsigned int) msg_fin
                         << " ,starlen:" << iStartLen
@@ -175,12 +225,12 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parseBin(TC_NetWorkBuffer &in, 
 {
     try
     {
-        unsigned int nMinExpectedSize = 0;
+        size_t nMinExpectedSize = 0;
         uint64_t ullPayloadSize = 0;
-        int iMasksOffset = 0;
+        size_t iMasksOffset = 0;
         
         bool bMultiFrame = false;
-        int iStartLen = 0;
+        size_t iStartLen = 0;
         
         int iRet = parseDataHeader(in, nMinExpectedSize, ullPayloadSize, iMasksOffset, iStartLen, bMultiFrame);
         
@@ -190,7 +240,10 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parseBin(TC_NetWorkBuffer &in, 
         }
         else if (WebSocketProtocol::eIgnoreFrame == iRet)
         {
-            in.moveHeader(nMinExpectedSize);
+            if (!in.moveHeader(nMinExpectedSize))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             return TC_NetWorkBuffer::PACKET_LESS;
         }
         else if (WebSocketProtocol::eSuccess != iRet && WebSocketProtocol::eCompleteFrame != iRet)
@@ -201,17 +254,25 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parseBin(TC_NetWorkBuffer &in, 
         if (!bMultiFrame)
         {
             //未分帧
-            in.moveHeader(iMasksOffset);
+            if (!in.moveHeader(iMasksOffset))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             
             vector<char> masks;
-            in.getHeader(4, masks);
-            in.moveHeader(4);
+            if (!in.getHeader(4, masks) || masks.size() != 4 || !in.moveHeader(4))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             
             vector<char> cpPayload;
-            in.getHeader(ullPayloadSize, cpPayload);
-            in.moveHeader(ullPayloadSize);
-            for (uint64_t i = 0;
-                 i < ullPayloadSize;
+            const size_t iPayloadSize = static_cast<size_t>(ullPayloadSize);
+            if (!in.getHeader(iPayloadSize, cpPayload) || cpPayload.size() != iPayloadSize || !in.moveHeader(iPayloadSize))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
+            for (size_t i = 0;
+                 i < cpPayload.size();
                  i++)
             {
                 cpPayload[i] = (cpPayload[i] ^ masks[i % 4]);
@@ -229,26 +290,38 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parseBin(TC_NetWorkBuffer &in, 
             vector<char> vPreFrame;
             if (iStartLen >= 5)
             {
-                in.moveHeader(5);
-                in.getHeader(iStartLen - 5, vPreFrame);
-                in.moveHeader(iStartLen - 5);
+                if (!in.moveHeader(5)
+                    || !in.getHeader(iStartLen - 5, vPreFrame)
+                    || vPreFrame.size() != iStartLen - 5
+                    || !in.moveHeader(iStartLen - 5))
+                {
+                    return TC_NetWorkBuffer::PACKET_ERR;
+                }
             }
-            else
+            else if (!in.moveHeader(iStartLen))
             {
-                in.moveHeader(iStartLen);
+                return TC_NetWorkBuffer::PACKET_ERR;
             }
-            in.moveHeader(iMasksOffset);
+            if (!in.moveHeader(iMasksOffset))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             
             vector<char> masks;
-            in.getHeader(4, masks);
-            in.moveHeader(4);
+            if (!in.getHeader(4, masks) || masks.size() != 4 || !in.moveHeader(4))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             
             vector<char> vFrameData;
-            in.getHeader(ullPayloadSize, vFrameData);
-            in.moveHeader(ullPayloadSize);
+            const size_t iPayloadSize = static_cast<size_t>(ullPayloadSize);
+            if (!in.getHeader(iPayloadSize, vFrameData) || vFrameData.size() != iPayloadSize || !in.moveHeader(iPayloadSize))
+            {
+                return TC_NetWorkBuffer::PACKET_ERR;
+            }
             
-            for (uint64_t i = 0;
-                 i < ullPayloadSize;
+            for (size_t i = 0;
+                 i < vFrameData.size();
                  i++)
             {
                 vFrameData[i] = (vFrameData[i] ^ masks[i % 4]);
@@ -265,12 +338,11 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parseBin(TC_NetWorkBuffer &in, 
                 iStartLen += vFrameData.size();
                 
                 string sHead(5, 0);
-                sHead[1] = *((char *) &iStartLen);
-                sHead[2] = *((char *) &iStartLen + 1);
-                sHead[3] = *((char *) &iStartLen + 2);
-                sHead[4] = *((char *) &iStartLen + 3);
+                const uint32_t iStoredStartLen = static_cast<uint32_t>(iStartLen);
+                memcpy(&sHead[1], &iStoredStartLen, sizeof(iStoredStartLen));
                 
-                int iTmpLen = *(int *) &sHead[1];
+                uint32_t iTmpLen = 0;
+                memcpy(&iTmpLen, &sHead[1], sizeof(iTmpLen));
                 
                 TLOGTARS("sNewData " << TC_Common::bin2str(sHead, "", 16)
                                        << " start len : " << iStartLen
@@ -374,6 +446,7 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::doHttpHandshake(TC_NetWorkBuffe
         {
             connection->sendBufferDirect(sResponse);
             
+            markHandshakeComplete(in);
             in.clearBuffers();
             return TC_NetWorkBuffer::PACKET_LESS;
         }
@@ -390,15 +463,22 @@ TC_NetWorkBuffer::PACKET_TYPE WebSocketProtocol::parse(TC_NetWorkBuffer &in, vec
         return TC_NetWorkBuffer::PACKET_LESS;
     }
     vector<char> tmp;
-    in.getHeader(in.getBufferLength() >= 5 ? 5 : 1, tmp);
+    if (!in.getHeader(in.getBufferLength() >= 5 ? 5 : 1, tmp))
+    {
+        return TC_NetWorkBuffer::PACKET_ERR;
+    }
     
-    if (isHttp(tmp))
+    if (isHandshakeComplete(in))
+    {
+        return parseBin(in, out);
+    }
+    else if (isHttp(tmp))
     {
         return doHttpHandshake(in, out);
     }
     else
     {
-        return parseBin(in, out);
+        return TC_NetWorkBuffer::PACKET_ERR;
     }
     
 }

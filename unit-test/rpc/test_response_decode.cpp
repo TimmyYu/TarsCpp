@@ -460,7 +460,7 @@ TEST(ResponseDecode, FixedArrayRejectsOversizedListBeforeWriting)
 {
 	TarsOutputStream<BufferWriter> out;
 	const Int32 encoded[] = {1, 2, 3, 4, 5};
-	out.write(encoded, 5, 0);
+	out.write(encoded, UInt32(5), uint8_t(0));
 	TarsInputStream<BufferReader> in;
 	in.setBuffer(out.getBuffer(), out.getLength());
 	Int32 decoded[] = {-1, -1, -1, -1};
@@ -475,7 +475,7 @@ TEST(ResponseDecode, FixedArrayAcceptsCapacitySizedList)
 {
 	TarsOutputStream<BufferWriter> out;
 	const Int32 encoded[] = {1, 2, 3, 4};
-	out.write(encoded, 4, 0);
+	out.write(encoded, UInt32(4), uint8_t(0));
 	out.write(Int32(42), 1);
 	TarsInputStream<BufferReader> in;
 	in.setBuffer(out.getBuffer(), out.getLength());

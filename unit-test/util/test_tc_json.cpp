@@ -142,7 +142,17 @@ TEST_F(JsonTest, fixedArrayElementCapacity)
 	oversized.values[0] = 42;
 	EXPECT_THROW(oversized.readFromJsonString(R"({"values":[1,2,3,4,5]})"), TC_Json_Exception);
 	EXPECT_EQ(0u, oversized.valuesLen);
-	EXPECT_EQ(42, oversized.values[0]);
+	EXPECT_EQ(0, oversized.values[0]);
+
+	Int32 directValues[4] = {42, 42, 42, 42};
+	UInt32 directLen = 0;
+	JsonValuePtr oversizedArray = TC_Json::getValue(R"([1,2,3,4,5])");
+	EXPECT_THROW(tars::JsonInput::readJson(directValues, 4, directLen, oversizedArray, false), TC_Json_Exception);
+	EXPECT_EQ(0u, directLen);
+	for (Int32 value : directValues)
+	{
+		EXPECT_EQ(42, value);
+	}
 }
 
 

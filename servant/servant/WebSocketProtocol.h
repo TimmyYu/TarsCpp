@@ -67,7 +67,7 @@ public:
 protected:
     static  TC_NetWorkBuffer::PACKET_TYPE parseBin(TC_NetWorkBuffer &in, vector<char> &out);
 
-    static  int parseDataHeader(TC_NetWorkBuffer &in, unsigned int& nMinExpectedSize, uint64_t& ullPayloadSize, int& iMasksOffset, int& iStartLen, bool& bMultiFrame);
+    static  int parseDataHeader(TC_NetWorkBuffer &in, size_t& nMinExpectedSize, uint64_t& ullPayloadSize, size_t& iMasksOffset, size_t& iStartLen, bool& bMultiFrame);
 
     static TC_NetWorkBuffer::PACKET_TYPE doHttpHandshake(TC_NetWorkBuffer &in, vector<char> &out);
 

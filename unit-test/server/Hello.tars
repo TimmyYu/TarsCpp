@@ -47,6 +47,11 @@ module Test
         1 optional double d;
     };
 
+    struct JsonFixedArray
+    {
+        0 optional int values[4];
+    };
+
     interface Hello
     {
         int testTrans(int index, string s, out string r);

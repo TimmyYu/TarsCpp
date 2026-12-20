@@ -128,6 +128,23 @@ TEST_F(JsonTest, jsonStruct)
     ASSERT_TRUE(jValue == jMap2);
 }
 
+TEST_F(JsonTest, fixedArrayElementCapacity)
+{
+	JsonFixedArray exact;
+	EXPECT_NO_THROW(exact.readFromJsonString(R"({"values":[1,2,3,4]})"));
+	ASSERT_EQ(4u, exact.valuesLen);
+	for (size_t i = 0; i < exact.valuesLen; ++i)
+	{
+		EXPECT_EQ(static_cast<Int32>(i + 1), exact.values[i]);
+	}
+
+	JsonFixedArray oversized;
+	oversized.values[0] = 42;
+	EXPECT_THROW(oversized.readFromJsonString(R"({"values":[1,2,3,4,5]})"), TC_Json_Exception);
+	EXPECT_EQ(0u, oversized.valuesLen);
+	EXPECT_EQ(42, oversized.values[0]);
+}
+
 
 TEST_F(JsonTest, jsonMap)
 {

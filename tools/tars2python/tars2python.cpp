@@ -14,6 +14,7 @@
  * specific language governing permissions and limitations under the License.
  */
 #include "tars2python.h"
+#include "code_generator_util.h"
 // begin modify
 #include "util/tc_md5.h"
 #include "util/tc_file.h"
@@ -116,7 +117,7 @@ string Tars2Python::getDefault(const TypeIdPtr & pPtr, const std::string &sDefau
 		switch (bPtr->kind())
 		{
 			case Builtin::KindBool		: return sDefault.empty()?"True": (sDefault == "true"?"True":"False");
-			case Builtin::KindString	: return "\"" + tars::TC_Common::replace(sDefault, "\"", "\\\"") +  "\"";
+			case Builtin::KindString	: return "\"" + tars::generator::escapeStringLiteral(sDefault, tars::generator::StringLiteralTarget::Python) +  "\"";
 			case Builtin::KindByte		:
 			case Builtin::KindShort		:
 			case Builtin::KindInt		:

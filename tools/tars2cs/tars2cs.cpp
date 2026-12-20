@@ -14,6 +14,7 @@
  * specific language governing permissions and limitations under the License.
  */
 #include "tars2cs.h"
+#include "code_generator_util.h"
 #include "util/tc_md5.h"
 #include "util/tc_file.h"
 #include "util/tc_common.h"
@@ -193,7 +194,7 @@ string Tars2Cs::generateCs(const StructPtr &pPtr, const NamespacePtr &nPtr) cons
 
             if (bPtr && bPtr->kind() == Builtin::KindString)
             {
-                sDefault = tars::TC_Common::replace(member[i]->def(), "\"", "\\\"");
+                sDefault = tars::generator::escapeStringLiteral(member[i]->def(), tars::generator::StringLiteralTarget::CSharp);
                 sDefault = " = \"" + sDefault + "\"";
             }
             else
@@ -308,7 +309,7 @@ void Tars2Cs::generateCs(const vector<EnumPtr> &es,const vector<ConstPtr> &cs,co
         {
             if (cs[i]->getConstGrammarPtr()->t == ConstGrammar::STRING)
             {
-                string tmp = tars::TC_Common::replace(cs[i]->getConstGrammarPtr()->v, "\"", "\\\"");
+                string tmp = tars::generator::escapeStringLiteral(cs[i]->getConstGrammarPtr()->v, tars::generator::StringLiteralTarget::CSharp);
                 s  << TAB << "public const "<< tostr(cs[i]->getTypeIdPtr()->getTypePtr()) << " "<<cs[i]->getTypeIdPtr()->getId()<< " = \""
                 << tmp << "\";"<< endl;
             }

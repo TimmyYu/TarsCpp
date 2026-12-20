@@ -14,6 +14,7 @@
  * specific language governing permissions and limitations under the License.
  */
 #include "tars2c.h"
+#include "code_generator_util.h"
 #include "util/tc_md5.h"
 #include "util/tc_file.h"
 #include "util/tc_common.h"
@@ -65,7 +66,7 @@ string Tars2C::writeTo(const TypeIdPtr &pPtr,const string& namespaceId) const
         BuiltinPtr bPtr = BuiltinPtr::dynamicCast(pPtr->getTypePtr());
         if (bPtr && bPtr->kind() == Builtin::KindString && pPtr->hasDefault())
         {
-            string tmp = tars::TC_Common::replace(pPtr->def(), "\"", "\\\"");
+            string tmp = tars::generator::escapeStringLiteral(pPtr->def(), tars::generator::StringLiteralTarget::Cxx);
             sCheckCond = "JString_size(tars_st->" + pPtr->getId() + ") != strlen(\"" + tmp + "\") || strncmp(JString_data(tars_st->" + pPtr->getId() + "), \"" + tmp + "\", JString_size(tars_st->" + pPtr->getId() + ")) != 0";
         }
         else if (pPtr->hasDefault())
@@ -542,7 +543,7 @@ string Tars2C::generateC(const StructPtr &pPtr, const string& namespaceId) const
         {
             if (member[j]->hasDefault())
             {
-                string tmp = tars::TC_Common::replace(member[j]->def(), "\"", "\\\"");
+                string tmp = tars::generator::escapeStringLiteral(member[j]->def(), tars::generator::StringLiteralTarget::Cxx);
                 s << TAB << "JString_assign(this->" << member[j]->getId() << ", \"" 
                 << tmp << "\", strlen(\"" << tmp << "\"));" << endl;
             }
@@ -616,7 +617,7 @@ string Tars2C::generateH(const ConstPtr &pPtr) const
 
     if (pPtr->getConstGrammarPtr()->t == ConstGrammar::STRING)
     {
-        string tmp = tars::TC_Common::replace(pPtr->getConstGrammarPtr()->v, "\"", "\\\"");
+        string tmp = tars::generator::escapeStringLiteral(pPtr->getConstGrammarPtr()->v, tars::generator::StringLiteralTarget::Cxx);
         s << TAB << "const " << tostr(pPtr->getTypeIdPtr()->getTypePtr()) << " " << pPtr->getTypeIdPtr()->getId() << " = \"" << tmp << "\";"<< endl;
     }
     else
